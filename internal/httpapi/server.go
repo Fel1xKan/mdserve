@@ -140,7 +140,7 @@ func (s *Server) setSecurityHeaders(w http.ResponseWriter) {
 	h.Set("Cross-Origin-Opener-Policy", "same-origin")
 	h.Set("Content-Security-Policy",
 		"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; "+
-			"img-src 'self' data:; font-src 'self'; connect-src 'self'; "+
+			"img-src 'self' data:; media-src 'self'; font-src 'self'; connect-src 'self'; "+
 			"frame-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
 }
 

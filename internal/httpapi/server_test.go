@@ -36,6 +36,8 @@ func newTestEnv(t *testing.T, base, host string) *testEnv {
 		"secret.md":        "# 隐藏页\n\n只能直接访问。\n",
 		"diagram.md":       "# 图\n\n```mermaid\ngraph TD; A-->B;\n```\n",
 		"assets/logo.svg":  `<svg xmlns="http://www.w3.org/2000/svg"></svg>`,
+		"videos/a.webm":    "webm",
+		"videos/b.mp4":     "mp4",
 	}
 	for name, body := range files {
 		p := filepath.Join(root, filepath.FromSlash(name))
@@ -52,7 +54,7 @@ func newTestEnv(t *testing.T, base, host string) *testEnv {
 		Exclude:  []string{".git"},
 		Hidden:   []string{"secret.md"},
 		MaxBytes: 4 << 20,
-		AllowExt: []string{".svg"},
+		AllowExt: []string{".svg", ".webm", ".mp4"},
 	})
 
 	a, err := auth.New(auth.Options{
@@ -508,5 +510,30 @@ func TestGzipQZeroIsRespected(t *testing.T) {
 	w := e.doEncoded(t, "/-/vendor/app.css", nil, map[string]string{"Accept-Encoding": "gzip;q=0"})
 	if got := w.Header().Get("Content-Encoding"); got != "" {
 		t.Fatalf("q=0 时不该压缩，得到 %q", got)
+	}
+}
+
+func TestTreeShowsVideos(t *testing.T) {
+	e := newTestEnv(t, "", "")
+	cookies := e.login(t, "")
+	w := e.do(t, http.MethodGet, "/", "", nil, cookies)
+	if w.Code != http.StatusOK {
+		t.Fatalf("首页 = %d", w.Code)
+	}
+	body := w.Body.String()
+	if !strings.Contains(body, "/videos/a.webm") || !strings.Contains(body, "/videos/b.mp4") {
+		t.Fatalf("侧边栏应列出视频，得到 %s", body)
+	}
+	if !strings.Contains(body, "node-video") {
+		t.Fatal("视频节点应带 node-video class")
+	}
+}
+
+func TestCSPAllowsMedia(t *testing.T) {
+	e := newTestEnv(t, "", "")
+	w := e.do(t, http.MethodGet, "/-/about", "", nil, nil)
+	csp := w.Header().Get("Content-Security-Policy")
+	if !strings.Contains(csp, "media-src 'self'") {
+		t.Fatalf("CSP 应允许同源媒体，得到 %q", csp)
 	}
 }

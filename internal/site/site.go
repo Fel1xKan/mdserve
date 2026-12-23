@@ -129,6 +129,7 @@ func (m *Mount) Scan() error {
 	dirs := map[string]*Node{"": {Name: m.Name, Path: "", Type: "dir"}}
 	subdirs := map[string][]string{}
 	filesByDir := map[string][]*Node{}
+	videosByDir := map[string][]*Node{}
 
 	walkErr := filepath.WalkDir(m.Root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -155,6 +156,24 @@ func (m *Mount) Scan() error {
 			return nil
 		}
 		if !isMarkdown(name) || m.skipFile(name) {
+			// 视频不进 markdown 索引，但要进目录树：否则目录节点是空壳，
+			// 侧边栏里看不到有哪些视频。只收录 allow_ext 能直出的类型，
+			// 否则点了链接会 404。
+			if m.isTreeMedia(name) && !m.skipFile(name) {
+				info, infoErr := d.Info()
+				if infoErr != nil {
+					return nil
+				}
+				n := &Node{
+					Name:    name,
+					Path:    rel,
+					Type:    "video",
+					ModTime: info.ModTime().Unix(),
+					Size:    info.Size(),
+					Hidden:  m.isHidden(rel, name),
+				}
+				videosByDir[parentDir(rel)] = append(videosByDir[parentDir(rel)], n)
+			}
 			return nil
 		}
 		info, infoErr := d.Info()
@@ -188,7 +207,7 @@ func (m *Mount) Scan() error {
 
 	for _, p := range paths {
 		node := dirs[p]
-		kids := make([]*Node, 0, len(subdirs[p])+len(filesByDir[p]))
+		kids := make([]*Node, 0, len(subdirs[p])+len(filesByDir[p])+len(videosByDir[p]))
 		for _, sub := range subdirs[p] {
 			if dirs[sub].Hidden {
 				continue
@@ -200,6 +219,12 @@ func (m *Mount) Scan() error {
 				continue
 			}
 			kids = append(kids, f)
+		}
+		for _, v := range videosByDir[p] {
+			if v.Hidden {
+				continue
+			}
+			kids = append(kids, v)
 		}
 		sortNodes(kids)
 		node.Children = kids
@@ -412,6 +437,18 @@ func (m *Mount) skipFile(name string) bool {
 	return strings.HasPrefix(name, ".")
 }
 
+// videoExts 是会在目录树里展示的视频后缀（小写、带点）。
+// 只有同时命中 allow_ext 的才收录，保证树里的链接都能打开。
+var videoExts = map[string]bool{
+	".mp4": true, ".m4v": true, ".webm": true,
+	".ogv": true, ".mov": true, ".mkv": true,
+}
+
+func (m *Mount) isTreeMedia(name string) bool {
+	ext := strings.ToLower(path.Ext(name))
+	return videoExts[ext] && m.isAsset(name)
+}
+
 // isHidden 判断 rel 是否命中 hidden glob。不含 "/" 的 glob 按文件名匹配，
 // 这样 "draft.md" 能匹配任意层级；含 "/" 的按相对路径匹配。
 func (m *Mount) isHidden(rel, name string) bool {
@@ -555,10 +592,11 @@ func isMarkdown(name string) bool {
 }
 
 // sortNodes 目录在前、文件在后，同类按自然序（chapter2 在 chapter10 前）。
+// 视频也是文件的一种，排在目录之后与其他文件一起按名字排。
 func sortNodes(nodes []*Node) {
 	sort.SliceStable(nodes, func(i, j int) bool {
 		a, b := nodes[i], nodes[j]
-		if a.Type != b.Type {
+		if (a.Type == "dir") != (b.Type == "dir") {
 			return a.Type == "dir"
 		}
 		return naturalLess(a.Name, b.Name)

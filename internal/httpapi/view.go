@@ -105,6 +105,12 @@ func writeTree(b *strings.Builder, nodes []*site.Node, current, base string) {
 			continue
 		}
 
+		if n.Type == "video" {
+			fmt.Fprintf(b, `<li class="node-file node-video"><a href="%s/%s" title="%s · %s" target="_blank" rel="noopener">🎬 %s</a></li>`,
+				base, escapePath(n.Path), html.EscapeString(n.Path), humanSize(n.Size), html.EscapeString(n.Name))
+			continue
+		}
+
 		cls := "node-file"
 		if n.Path == current {
 			cls += " active"
@@ -155,6 +161,11 @@ func listingHTML(dir string, entries []*site.Node, base string) template.HTML {
 		if n.Type == "dir" {
 			fmt.Fprintf(&b, `<li><a href="%s/%s/"><span class="ico">📁</span><span class="name">%s/</span></a></li>`,
 				base, escapePath(n.Path), html.EscapeString(n.Name))
+			continue
+		}
+		if n.Type == "video" {
+			fmt.Fprintf(&b, `<li><a href="%s/%s"><span class="ico">🎬</span><span class="name">%s</span><span class="meta">%s</span></a></li>`,
+				base, escapePath(n.Path), html.EscapeString(n.Name), humanSize(n.Size))
 			continue
 		}
 		label := n.Title
